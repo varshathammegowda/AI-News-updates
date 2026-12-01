@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -51,4 +51,14 @@ class NewsArticle(Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     is_processed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     importance_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    importance_reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    why_it_matters: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    impact: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    entities: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    relevant: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    normalized_url: Mapped[str] = mapped_column(String(2048), default="", nullable=False, index=True)
+    title_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False, index=True)
+    story_key: Mapped[str] = mapped_column(String(64), default="", nullable=False, index=True)
+    duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("news_articles.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)

@@ -2,7 +2,9 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+import json
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ArticleRead(BaseModel):
@@ -19,6 +21,23 @@ class ArticleRead(BaseModel):
     author: str | None
     is_processed: bool
     importance_score: float | None
+    importance_reason: str = ""
+    summary: str = ""
+    why_it_matters: str = ""
+    impact: str = ""
+    entities: list[str] = Field(default_factory=list)
+    relevant: bool = True
+    duplicate_of_id: int | None = None
+
+    @field_validator("entities", mode="before")
+    @classmethod
+    def parse_entities(cls, value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                return []
+        return value if isinstance(value, list) else []
 
 
 class ArticlePage(BaseModel):
@@ -54,6 +73,8 @@ class FetchResponse(BaseModel):
 class StatsResponse(BaseModel):
     total_articles: int
     categories: dict[str, int]
+    important_articles: int = 0
+    duplicate_stories: int = 0
 
 
 class HealthResponse(BaseModel):

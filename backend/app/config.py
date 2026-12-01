@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 import os
 from dataclasses import dataclass
 
@@ -11,14 +12,9 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 NEWS_CATEGORIES = (
-    "AI News",
-    "AI Companies",
-    "AI Research",
-    "AI Models",
-    "AI Agents",
-    "AI Hardware",
-    "AI Startups",
-    "AI Regulation",
+    "AI Models", "Generative AI", "LLMs", "AI Agents", "Research", "Computer Vision",
+    "Robotics", "AI Startups", "Big Tech", "AI Tools", "Open Source AI", "AI Security",
+    "AI Policy / Regulation", "AI Hardware", "Industry / Business", "AI News", "AI Companies", "AI Research",
 )
 
 
@@ -65,9 +61,27 @@ def get_sources() -> list[NewsSource]:
         return DEFAULT_SOURCES.copy()
 
 
+def _positive_float(name: str, raw: str, default: float) -> float:
+    try:
+        value = float(raw)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("value must be finite and greater than zero")
+        return value
+    except (TypeError, ValueError):
+        logger.warning("Invalid %s setting; using %s seconds", name, default)
+        return default
+
+
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ai_news.db")
-NEWS_FETCH_TIMEOUT = float(os.getenv("NEWS_FETCH_TIMEOUT", os.getenv("REQUEST_TIMEOUT_SECONDS", "15")))
+NEWS_FETCH_TIMEOUT = _positive_float("NEWS_FETCH_TIMEOUT", os.getenv("NEWS_FETCH_TIMEOUT", os.getenv("REQUEST_TIMEOUT_SECONDS", "15")), 15.0)
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
 # Kept as an alias for callers that used the original setting name.
 REQUEST_TIMEOUT_SECONDS = NEWS_FETCH_TIMEOUT
+LLM_API_KEY = os.getenv("LLM_API_KEY", os.getenv("OPENAI_API_KEY", "")).strip()
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").strip()
+LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini").strip()
+LLM_TIMEOUT = _positive_float("LLM_TIMEOUT", os.getenv("LLM_TIMEOUT", "20"), 20.0)
+NEWS_REFRESH_INTERVAL_MINUTES = _positive_float(
+    "NEWS_REFRESH_INTERVAL_MINUTES", os.getenv("NEWS_REFRESH_INTERVAL_MINUTES", "60"), 60.0,
+)

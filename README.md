@@ -1,37 +1,87 @@
 # AI News Intelligence
 
-AI News Intelligence is a modular service for collecting and organizing news about the artificial intelligence industry. Step 1 establishes RSS/Atom ingestion, persistent article storage, deduplication, and a REST API. The AI enrichment and user-facing features are planned for later steps.
+AI News Intelligence collects AI focused RSS and Atom feeds, groups duplicate coverage, classifies and scores stories, and presents a searchable briefing. It keeps the original FastAPI, SQLAlchemy, and SQLite architecture and adds a React dashboard. AI enrichment is optional; feed collection and deterministic scoring continue when no LLM key is configured or the provider is unavailable.
 
-## Current functionality
+## Features
 
-- Fetches configurable RSS and Atom feeds with per-source error handling.
-- Normalizes titles, descriptions, links, publication dates, authors, and available images.
-- Stores articles in SQLite and prevents repeat inserts with a unique content hash.
-- Provides paginated, filterable article queries plus source and statistics endpoints.
-- Includes tests that mock feeds, so the test suite does not depend on live services.
+- Configurable RSS/Atom sources with per-feed error handling and normalized metadata.
+- Automatic hourly feed refresh while the backend is running, plus a manual dashboard refresh.
+- Exact duplicate detection using normalized URLs, normalized headline hashes, and stable content hashes.
+- Conservative similar-headline grouping that retains every publication and links related records to the original story.
+- Rule-based category and AI-relevance classification, with optional structured LLM summaries and entities.
+- Explainable deterministic importance scores from 1 to 10, optionally blended with a validated AI score.
+- Filterable API and responsive React dashboard with search, source/category/date/importance filters, and top stories.
+- SQLite schema upgrade on startup for existing local databases.
 
 ## Architecture
 
-The FastAPI entry point is `backend/app/main.py`. Routes are in `backend/app/routes/`; SQLAlchemy persistence is defined in `models.py` and `database.py`; Pydantic API response schemas are in `schemas.py`; and feed parsing and deduplication are isolated in `services/`. Configuration comes from environment variables and `.env`.
-
-```text
-ai-news-intelligence/
-├── backend/
-│   ├── app/
-│   │   ├── routes/
-│   │   └── services/
-│   ├── tests/
-│   ├── .env.example
-│   └── requirements.txt
-├── frontend/                 # reserved for a later step
-├── .gitignore
-├── LICENSE
-└── README.md
+```mermaid
+flowchart LR
+  A[RSS / Atom sources] --> B[Fetcher and metadata normalization]
+  B --> C[URL and headline exact matching]
+  C --> D[Related story grouping]
+  D --> E[Category and relevance rules]
+  E --> F[Deterministic importance score]
+  E -. optional .-> G[OpenAI-compatible enrichment]
+  F --> H[(SQLite articles)]
+  G -. validated result .-> H
+  H --> I[FastAPI]
+  I --> J[React dashboard]
 ```
 
-## Install
+Backend code is in `backend/app`: routes expose the API, SQLAlchemy models and database setup persist articles, and service modules handle feed fetching, normalization, deduplication, classification, enrichment, and scoring. `frontend` contains the Vite/React client.
 
-Requires Python 3.10 or newer. From the project root, create and activate a virtual environment, then install the backend dependencies:
+## News processing
+
+Each enabled feed is fetched independently. Titles, descriptions, links, authors, images, and publication dates are normalized; malformed entries are skipped and a failed source does not abort the other feeds.
+
+Canonical URLs discard fragments, `www`, default ports, and common tracking parameters. Headline hashes ignore case, markup, punctuation, and repeated whitespace. For cross-publication coverage, normalized headlines are compared against recent records; a similarity threshold of 0.86 links likely matches with `duplicate_of_id` and a shared story key. Source records are preserved.
+
+Category and relevance rules provide a local fallback. Without an LLM key, the summary uses the available feed description and leaves AI-only analysis fields empty. If `LLM_API_KEY` is configured, an OpenAI-compatible chat-completions endpoint may add a concise summary, why it matters, impact, entities, category, relevance, and score. Pydantic validation rejects malformed responses, and provider errors leave the deterministic result intact. The dashboard and latest-news API omit records classified as not AI relevant by default; use `relevant_only=false` to inspect them.
+
+The deterministic score starts at 3/10. It adds 2.5 for major-impact terms, 1.5 for technical terms, 0.75 for novelty, 0.75 for broad potential impact, and 0.75 for an established or primary source; low-signal wording subtracts 2. The result is clamped to 1–10. When valid AI enrichment is available, the stored score blends 65% deterministic score with 35% AI score. The API returns the signals in `importance_reason`, and the dashboard exposes them on the score badge.
+
+## Tech stack
+
+- Python 3.10+, FastAPI, Pydantic, SQLAlchemy, SQLite
+- `feedparser`, `httpx`, `beautifulsoup4`
+- React 19 and Vite
+- Pytest and Oxlint
+
+## Configuration
+
+Copy `backend/.env.example` to `backend/.env`. Keep real credentials there; `.env` and `.env.*` are ignored by Git, with `.env.example` allowed. The frontend only reads the public API base URL from `frontend/.env`; never put the LLM key in frontend variables.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./ai_news.db` | SQLAlchemy database URL |
+| `NEWS_FETCH_TIMEOUT` | `15` | Per-feed request timeout in seconds |
+| `NEWS_REFRESH_INTERVAL_MINUTES` | `60` | Automatic refresh interval while the backend runs |
+| `NEWS_SOURCES` | built-in feeds | Optional JSON array of source name, URL, category, and enabled fields |
+| `LLM_API_KEY` | empty | Optional provider key; `OPENAI_API_KEY` is also accepted |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible API base URL |
+| `LLM_MODEL` | `gpt-4o-mini` | Chat-completions model identifier |
+| `LLM_TIMEOUT` | `20` | Provider timeout in seconds |
+| `LOG_LEVEL` | `INFO` | Python logging level |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8000/api` | Browser-visible backend URL |
+
+Example custom feeds:
+
+```dotenv
+NEWS_SOURCES=[{"name":"Example AI Lab","url":"https://example.com/feed.xml","category":"AI Research","enabled":true}]
+```
+
+## Run locally
+
+Start the backend in one terminal. With `uv` (Python and requirements are provisioned on demand):
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+uv run --python 3.12 --with-requirements requirements.txt python -m uvicorn app.main:app --reload
+```
+
+Or use an installed Python environment:
 
 ```powershell
 cd backend
@@ -39,62 +89,63 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-```
-
-On macOS or Linux, use `python3 -m venv .venv` and `source .venv/bin/activate` instead.
-
-## Configuration
-
-The example environment file sets:
-
-- `DATABASE_URL` — SQLAlchemy URL; SQLite is the default.
-- `NEWS_FETCH_TIMEOUT` — per-feed HTTP timeout in seconds.
-- `LOG_LEVEL` — Python logging level, such as `INFO` or `DEBUG`.
-- `NEWS_SOURCES` — optional JSON array of sources with `name`, `url`, `category`, and `enabled` fields.
-
-When `NEWS_SOURCES` is empty, a small set of public AI-focused feeds is used. Source categories are configurable, so additional categories such as AI News, AI Companies, AI Research, AI Models, AI Agents, AI Hardware, AI Startups, and AI Regulation can be added without changing the storage schema. Do not put credentials or secrets in source control.
-
-## Run the API
-
-From `backend`, with the virtual environment active:
-
-```powershell
 uvicorn app.main:app --reload
 ```
 
-The SQLite database and tables are initialized when the application starts. The interactive API documentation is at <http://127.0.0.1:8000/docs>.
+Start the dashboard in another terminal:
 
-## API endpoints
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+Open the Vite URL shown in the terminal. If the API is hosted elsewhere, set `VITE_API_BASE_URL` in `frontend/.env` and restart Vite. SQLite tables are created and upgraded at backend startup.
+
+Fetch feeds from the dashboard's **Refresh feeds** button or with:
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/news/fetch
+```
+
+## API
+
+Interactive documentation is at `http://127.0.0.1:8000/docs`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/health` | Health status |
-| `GET` | `/api/news?page=1&limit=20&category=AI%20Research&source=MIT&search=model` | List and filter articles |
-| `GET` | `/api/news/{id}` | Retrieve an article |
-| `POST` | `/api/news/fetch` | Fetch all enabled sources |
-| `GET` | `/api/sources` | List configured sources |
-| `GET` | `/api/stats` | Article and category counts |
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/news` | Search and filter articles; supports `page`, `limit`, `search`, `category`, `source`, `from_date`, `to_date`, `min_importance`, `relevant_only`, and `include_duplicates` |
+| `GET` | `/api/news/{id}` | Article details |
+| `GET` | `/api/news/trending` | Stories from the last 30 days ranked by related-source coverage and importance |
+| `POST` | `/api/news/fetch` | Fetch enabled feeds |
+| `GET` | `/api/categories` | Supported categories and counts |
+| `GET` | `/api/sources` | Configured sources |
+| `GET` | `/api/stats` | Article, importance, duplicate, and category counts |
 
-For example:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health
-Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/news/fetch
-Invoke-RestMethod 'http://127.0.0.1:8000/api/news?page=1&limit=10'
-```
-
-## Tests
-
-From `backend`, run:
+Example:
 
 ```powershell
-python -m pytest
+Invoke-RestMethod 'http://127.0.0.1:8000/api/news?category=AI%20Models&min_importance=6&page=1&limit=12'
 ```
 
-All feed requests in tests are mocked; no external source needs to be online.
+## Tests and checks
 
-## Roadmap
+Run backend tests from `backend` (the `uv` form works without a separate Python install):
 
-- **Step 1 (current):** backend foundation, feed ingestion, deduplication, and API.
-- **Step 2:** AI-generated summaries, topic classification, company/model tracking, and importance scoring.
-- **Step 3:** trending detection, React dashboard, scheduled ingestion, and email notifications.
+```powershell
+uv run --python 3.12 --with-requirements requirements.txt python -m pytest -p no:cacheprovider
+```
+
+Run frontend checks from `frontend`:
+
+```powershell
+npm.cmd run lint
+npm.cmd run build
+```
+
+## Future improvements
+
+- Add migrations through Alembic as schema changes grow.
+- Improve event similarity with multilingual embeddings and source-specific credibility configuration.
+- Add historical trend windows and user-controlled saved topics.
