@@ -40,14 +40,14 @@ def enrich_article(title: str, description: str, source: str) -> EnrichmentResul
         "title": title,
         "source": source,
         "article_text": description[:7000],
-        "task": "Summarize only facts supported by the provided text. If it is not meaningfully about AI, set relevant false. Return exactly the requested JSON fields.",
+        "task": "Summarize only facts supported by the provided text. Return exactly these seven fields and no others: relevant (boolean), category (one supported NEWS_CATEGORIES value), summary (a factual string of 10-700 characters), why_it_matters (a string of 10-700 characters), impact (a string of 3-500 characters), importance_score (an integer from 1 to 10), and entities (a JSON array of strings, or an empty array). ALL fields are mandatory. Do not return empty strings for category, summary, why_it_matters, or impact. Even when relevant is false, return a valid value for every required field, including a supported category and non-empty strings meeting the stated length requirements. Use only facts supported by the provided text; for unsupported details, use a concise neutral value that meets the requirements.",
     }
     try:
         response = httpx.post(
             endpoint,
             headers={"Authorization": f"Bearer {LLM_API_KEY}"},
             json={"model": LLM_MODEL, "temperature": 0.1, "response_format": {"type": "json_object"},
-                  "messages": [{"role": "system", "content": "You are a factual AI news editor. Never infer missing facts."},
+                  "messages": [{"role": "system", "content": "You are a factual AI news editor. Never infer missing facts. Return valid JSON containing ALL seven required fields: relevant, category, summary, why_it_matters, impact, importance_score, and entities. Every field is mandatory, even when relevant is false. Never use empty strings for required string fields. entities must be a JSON array. Do not add any fields."},
                                {"role": "user", "content": json.dumps(prompt)}]},
             timeout=LLM_TIMEOUT,
         )

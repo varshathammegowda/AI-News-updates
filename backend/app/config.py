@@ -79,8 +79,8 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 # Kept as an alias for callers that used the original setting name.
 REQUEST_TIMEOUT_SECONDS = NEWS_FETCH_TIMEOUT
 LLM_API_KEY = os.getenv("LLM_API_KEY", os.getenv("OPENAI_API_KEY", "")).strip()
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").strip()
-LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini").strip()
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").strip()
+LLM_MODEL = os.getenv("LLM_MODEL", "baidu/ernie-5.5-flash-preview:free").strip()
 LLM_TIMEOUT = _positive_float("LLM_TIMEOUT", os.getenv("LLM_TIMEOUT", "20"), 20.0)
 NEWS_REFRESH_INTERVAL_MINUTES = _positive_float(
     "NEWS_REFRESH_INTERVAL_MINUTES", os.getenv("NEWS_REFRESH_INTERVAL_MINUTES", "60"), 60.0,

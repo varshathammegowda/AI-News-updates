@@ -22,6 +22,8 @@ from app.services.scoring import score_article
 
 logger = logging.getLogger(__name__)
 
+MAX_AI_ENRICHMENTS = 5
+
 
 def _valid_url(value: str) -> bool:
     parsed = urlsplit(value)
@@ -65,6 +67,7 @@ class NewsFetcher:
     def __init__(self, sources: list[NewsSource] | None = None, timeout: float = REQUEST_TIMEOUT_SECONDS):
         self.sources = sources if sources is not None else get_sources()
         self.timeout = timeout
+        self.ai_enrichment_count = 0
 
     def fetch_all(self, db: Session) -> FetchResponse:
         results = []
@@ -127,7 +130,10 @@ class NewsFetcher:
                 article.summary = description[:360] or title
                 article.why_it_matters = ""
                 article.impact = ""
-                enriched = enrich_article(title, description, source.name)
+                enriched = None
+                if article.relevant and self.ai_enrichment_count < MAX_AI_ENRICHMENTS:
+                    self.ai_enrichment_count += 1
+                    enriched = enrich_article(title, description, source.name)
                 if enriched:
                     article.relevant = enriched.relevant
                     article.category = enriched.category
